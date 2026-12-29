@@ -103,6 +103,57 @@ const BIOMAS=[
  {n:'Submundo',sky:['#2a0b16','#a8341f'],hill:'#4a141c',top:'#e2642a',soil:'#5a2a30',leaf:'#c2452a'}];
 let map,p,foes,parts,texts,portal,fase=1,kills,goal,cam={x:0,y:0},shake=0,state='menu',t=0,B,trees,best=0;
 try{best=+localStorage.getItem('symonBest')||0}catch(e){}
+
+// ============================================================================
+// ENTITYMANAGER SOMBRA — Fase 1 (apenas observador, desligado por padrão)
+// ============================================================================
+const ENTITY_MANAGER_ENABLED = false;
+const emIds = new WeakMap();
+const emSnapshots = [];
+let emNextId = 1;
+const EM_MAX_SNAPSHOTS = 120;
+
+function emIdOf(obj){
+  if(!ENTITY_MANAGER_ENABLED) return 0;
+  let id = emIds.get(obj);
+  if(id === undefined){
+    id = emNextId++;
+    emIds.set(obj, id);
+  }
+  return id;
+}
+
+function emSnapshotOf(obj){
+  const s = {};
+  for(const k of Object.keys(obj)){
+    const v = obj[k];
+    if(v === null || v === undefined) continue;
+    const tv = typeof v;
+    if(tv === 'string' || tv === 'number' || tv === 'boolean') s[k] = v;
+    else if(Array.isArray(v)) s[k] = v.slice();
+  }
+  return s;
+}
+
+function emCapture(){
+  if(!ENTITY_MANAGER_ENABLED) return;
+  const rec = {t: t, p: emSnapshotOf(p), foes: []};
+  for(const f of foes){
+    rec.foes.push({id: emIdOf(f), s: emSnapshotOf(f)});
+  }
+  emSnapshots.push(rec);
+  while(emSnapshots.length > EM_MAX_SNAPSHOTS) emSnapshots.shift();
+  // Limpa IDs de inimigos que não estão mais em foes[]
+  const alive = new Set(foes);
+  for(const [obj, id] of emIds){
+    if(!alive.has(obj)) emIds.delete(obj);
+  }
+}
+// ============================================================================
+// Fim do EntityManager Sombra
+// ============================================================================
+
+
 function tone(f,to,d,type='square',v=.07,at=0){if(!cfg.vol||!AC)return;const n=AC.currentTime+at;for(const [m,ty] of cfg.q>2?[[1,type],[1.008,'triangle'],[.5,'sine']]:[[1,type]]){const o=AC.createOscillator(),a=AC.createGain();o.type=ty;o.frequency.setValueAtTime(f*m,n);o.frequency.exponentialRampToValueAtTime(to*m,n+d);a.gain.setValueAtTime(v,n);a.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(a).connect(OUT);o.start(n);o.stop(n+d)}}
 function noise(d,fr,v=.15,to=fr,type='bandpass',at=0){if(!cfg.vol||!AC)return;const n=AC.currentTime+at,b=AC.createBuffer(1,AC.sampleRate*d|0,AC.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1;const o=AC.createBufferSource(),q=AC.createBiquadFilter(),a=AC.createGain();o.buffer=b;q.type=type;q.Q.value=1.4;q.frequency.setValueAtTime(fr,n);q.frequency.exponentialRampToValueAtTime(to,n+d);a.gain.setValueAtTime(.001,n);a.gain.exponentialRampToValueAtTime(v,n+d*.18);a.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(q).connect(a).connect(OUT);o.start(n)}
 const shing=(f,v,at=0)=>[1,1.47,2.09,2.76].forEach((m,i)=>tone(f*m,f*m*.985,.22-i*.035,'sine',v/(i+1),at));
@@ -615,7 +666,7 @@ function draw(){
  g.textAlign='left';
 }
 let last=0,acc=0;
-function loop(n){acc+=Math.min(100,n-last);last=n;while(acc>16.6){if(state=='play')update();else if(state=='qte')qteStep();acc-=16.6}frame(acc/16.6);requestAnimationFrame(loop)}
+function loop(n){acc+=Math.min(100,n-last);last=n;while(acc>16.6){if(state=='play'){update();emCapture();}else if(state=='qte'){qteStep();emCapture();}acc-=16.6}frame(acc/16.6);requestAnimationFrame(loop)}
 const app=document.getElementById('app'),pad=document.getElementById('pad');
 function resize(){
  const iw=innerWidth,ih=innerHeight,w=rot?ih:iw,h=rot?iw:ih,land=w>h,ch=land?h:Math.max(h-220,h*.55);
