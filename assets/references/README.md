@@ -1,0 +1,1 @@
+Referências visuais oficiais dos personagens e monstros de Symon, a vingança.
